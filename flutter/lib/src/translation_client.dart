@@ -1,6 +1,9 @@
 // Laker Translation Flutter SDK 主类
 // 移动端禁用持久流与后台定时器，使用按需请求
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState, VoidCallback;
+
 import 'connect_client.dart';
 import 'translation_pool.dart';
 import 'storage/persistent_storage.dart';
@@ -35,6 +38,7 @@ class TranslationClient {
   final String senseId;
   String? _currentFingerprint;
   String? _currentToLang;
+  _ClientLifecycleObserver? _lifecycleObserver;
 
   TranslationClient(TranslationClientOptions options)
       : options = options,
@@ -50,6 +54,32 @@ class TranslationClient {
         defaultFromLang = options.defaultFromLang ?? 'en',
         senseId = options.senseId {
     _currentFingerprint = options.fingerprint;
+    _registerMobileLifecycle();
+  }
+
+  /// 移动端（Android/iOS）注册前台恢复监听，恢复时 preload() 刷新缓存
+  void _registerMobileLifecycle() {
+    if (kIsWeb) return;
+    final p = defaultTargetPlatform;
+    if (p != TargetPlatform.android && p != TargetPlatform.iOS) return;
+    try {
+      _lifecycleObserver = _ClientLifecycleObserver(() => preload());
+      WidgetsBinding.instance.addObserver(_lifecycleObserver!);
+    } catch (_) {
+      // 无 WidgetsBinding（如纯单元测试环境）时跳过
+      _lifecycleObserver = null;
+    }
+  }
+
+  /// 注销 lifecycle 观察者（持有 client 的页面销毁时调用）
+  void dispose() {
+    final obs = _lifecycleObserver;
+    if (obs != null) {
+      try {
+        WidgetsBinding.instance.removeObserver(obs);
+      } catch (_) {}
+      _lifecycleObserver = null;
+    }
   }
 
   /// 简单翻译（自动缓存 + 初始化）
@@ -162,4 +192,14 @@ TranslationClient createTranslationClient(
     storage: storage,
     tokenStore: tokenStore,
   ));
+}
+
+class _ClientLifecycleObserver extends WidgetsBindingObserver {
+  final VoidCallback onResumed;
+  _ClientLifecycleObserver(this.onResumed);
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) onResumed();
+  }
 }

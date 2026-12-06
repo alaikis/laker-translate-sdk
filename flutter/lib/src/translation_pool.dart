@@ -19,7 +19,7 @@ class TranslationPool {
     this.currentFingerprint,
   });
 
-  String _poolKey(String fingerprint, String toLang) => '$fingerprint:$toLang';
+  String _poolKey(String fingerprint, String toLang) => '${senseId}_$fingerprint:$toLang';
 
   /// 加载指定语言池（从 storage 或后端）
   Future<void> loadLanguage(String toLang, {String? fingerprint}) async {

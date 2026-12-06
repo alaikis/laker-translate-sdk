@@ -1,6 +1,7 @@
 // 基础单测：内存缓存 + 查找优先级 + fingerprint 切换
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:laker_translation/laker_translation.dart';
 
 void main() {
@@ -70,4 +71,50 @@ void main() {
       expect(merged, 'Hello World');
     });
   });
+
+  group('缓存键格式', () {
+    test('poolKey 含 senseId（<senseId>_<fp>:<lang>）', () async {
+      final spy = _KeySpyStorage();
+      final pool = TranslationPool(senseId: 'senseX', storage: spy);
+      pool.addTranslation('Hi', '嗨', fingerprint: 'fp1', toLang: 'zh');
+      // addTranslation 内部 fire-and-forget 持久化，等待微任务 flush
+      await Future<void>.delayed(Duration.zero);
+      expect(spy.savedKeys.isNotEmpty, true);
+      expect(spy.savedKeys.first, 'senseX_fp1:zh');
+    });
+  });
+
+  group('移动端前台恢复', () {
+    testWidgets('App resumed 触发 preload（存储被读取）', (tester) async {
+      final spy = _KeySpyStorage();
+      final client = createTranslationClient('senseL', storage: spy);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(spy.loadedKeys, isNotEmpty);
+      client.dispose();
+    });
+  });
+}
+
+class _KeySpyStorage implements PersistentStorage {
+  final List<String> savedKeys = [];
+  final List<String> loadedKeys = [];
+  final Map<String, List<CacheEntry>> _store = {};
+
+  @override
+  Future<List<CacheEntry>> load(String poolKey) async {
+    loadedKeys.add(poolKey);
+    return _store[poolKey] ?? [];
+  }
+
+  @override
+  Future<void> save(String poolKey, List<CacheEntry> entries) async {
+    savedKeys.add(poolKey);
+    _store[poolKey] = entries;
+  }
+
+  @override
+  Future<void> clear(String prefix) async {
+    _store.removeWhere((k, _) => k.startsWith(prefix));
+  }
 }
