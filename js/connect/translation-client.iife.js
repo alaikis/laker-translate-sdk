@@ -8364,6 +8364,16 @@ var LakerTranslation = (function (exports) {
                 ? options.baseUrl.replace(/\/$/, "") + "/api/v1/rpc/cr/translate"
                 : defaultBaseUrl.replace(/\/$/, "") + "/api/v1/rpc/cr/translate";
             this.token = options.token;
+            // 内容翻译 REST 端点根地址（含 /api/v1 前缀）。
+            // 优先 restBaseUrl；否则由 baseUrl 去掉 /rpc/cr/translate 后缀得到 REST 根，再拼 /api/v1。
+            if (options.restBaseUrl) {
+                this.restBaseUrl = options.restBaseUrl.replace(/\/$/, "");
+            }
+            else {
+                var root = (options.baseUrl ? options.baseUrl.replace(/\/$/, "") : defaultBaseUrl.replace(/\/$/, ""))
+                    .replace(/\/api\/v1\/rpc\/cr\/translate$/, "");
+                this.restBaseUrl = root + "/api/v1";
+            }
             // Interceptor that guarantees no dots in final URL - remove any segment containing a dot
             // This is defense in depth, double guarantee
             var urlRewriteInterceptor = function (next) { return function (req) { return __awaiter(_this, void 0, void 0, function () {
@@ -8792,6 +8802,56 @@ var LakerTranslation = (function (exports) {
                 req.fingerprint = fingerprint;
             }
             return this.client.translateStream(req);
+        };
+        /**
+         * 内容感知翻译：传整篇内容，服务端自动识别 string/json/html/xml/js、
+         * 拆解翻译并重组，返回整篇译文。走 REST（非 Connect RPC）。
+         * @param content 原文内容
+         * @param opts 目标语言等选项
+         * @returns 整篇译文字符串
+         */
+        TranslationClient.prototype.translateContent = function (content, opts) {
+            return __awaiter(this, void 0, void 0, function () {
+                var url, body, headers, resp, json, msg, data;
+                return __generator(this, function (_a) {
+                    switch (_a.label) {
+                        case 0:
+                            url = this.restBaseUrl.replace(/\/$/, '') + '/translate/translate';
+                            body = {
+                                content: content,
+                                to_lang: opts.toLang,
+                            };
+                            if (opts.fromLang)
+                                body.from_lang = opts.fromLang;
+                            if (opts.contentType)
+                                body.content_type = opts.contentType;
+                            if (opts.senseId)
+                                body.sense_id = opts.senseId;
+                            if (opts.fingerprint)
+                                body.fingerprint = opts.fingerprint;
+                            headers = { 'Content-Type': 'application/json' };
+                            if (this.token)
+                                headers['api-key-token'] = this.token;
+                            return [4 /*yield*/, fetch(url, {
+                                    method: 'POST',
+                                    headers: headers,
+                                    body: JSON.stringify(body),
+                                })];
+                        case 1:
+                            resp = _a.sent();
+                            return [4 /*yield*/, resp.json()];
+                        case 2:
+                            json = _a.sent();
+                            // 后端 envelope：code===0 视为成功，取 data.translation；否则抛出。
+                            if (!resp.ok || (json && json.code !== undefined && json.code !== 0)) {
+                                msg = (json && (json.msg || json.message)) || "translateContent failed (HTTP ".concat(resp.status, ")");
+                                throw new Error(msg);
+                            }
+                            data = json && json.data ? json.data : json;
+                            return [2 /*return*/, data.translation];
+                    }
+                });
+            });
         };
         /**
          Get paged list of translations for a semantic sense with optional filtering
