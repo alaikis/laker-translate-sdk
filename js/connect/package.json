@@ -1,6 +1,6 @@
 {
   "name": "@alaikis/translation-sdk",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "Translation Service Connect RPC JavaScript/TypeScript SDK",
   "type": "module",
   "main": "translation-client.cjs",
@@ -115,7 +115,11 @@
     "expo-secure-store": ">=12.0.0"
   },
   "peerDependenciesMeta": {
-    "@react-native-async-storage/async-storage": { "optional": true },
-    "expo-secure-store": { "optional": true }
+    "@react-native-async-storage/async-storage": {
+      "optional": true
+    },
+    "expo-secure-store": {
+      "optional": true
+    }
   }
 }
