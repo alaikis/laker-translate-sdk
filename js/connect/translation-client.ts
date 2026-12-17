@@ -1686,6 +1686,11 @@ class TranslationPool {
 
 export type TranslationClientOptions = {
   baseUrl?: string;
+  /**
+   * 内容翻译 REST 端点根地址（含 /api/v1 前缀），用于 translateContent。
+   * 缺省时由 baseUrl 去掉 /rpc/cr/translate 后缀推导；再缺省用生产默认。
+   */
+  restBaseUrl?: string;
   senseId: string;
    defaultFromLang?: string;
    token?: string; // Authentication token for API access
@@ -1716,6 +1721,8 @@ export type TranslationClientOptions = {
 
 class TranslationClient {
   baseUrl: string;
+  /** 内容翻译 REST 端点根地址（含 /api/v1），用于 translateContent。 */
+  restBaseUrl: string;
   token?: string;
   client: any;
   transport: Transport;
@@ -1767,7 +1774,17 @@ class TranslationClient {
      this.baseUrl = options.baseUrl
        ? options.baseUrl.replace(/\/$/, "") + "/api/v1/rpc/cr/translate"
        : defaultBaseUrl.replace(/\/$/, "") + "/api/v1/rpc/cr/translate";
-    this.token = options.token;
+     this.token = options.token;
+
+     // 内容翻译 REST 端点根地址（含 /api/v1 前缀）。
+     // 优先 restBaseUrl；否则由 baseUrl 去掉 /rpc/cr/translate 后缀得到 REST 根，再拼 /api/v1。
+     if (options.restBaseUrl) {
+       this.restBaseUrl = options.restBaseUrl.replace(/\/$/, "");
+     } else {
+       const root = (options.baseUrl ? options.baseUrl.replace(/\/$/, "") : defaultBaseUrl.replace(/\/$/, ""))
+         .replace(/\/api\/v1\/rpc\/cr\/translate$/, "");
+       this.restBaseUrl = root + "/api/v1";
+     }
 
     // Interceptor that guarantees no dots in final URL - remove any segment containing a dot
     // This is defense in depth, double guarantee
@@ -2185,6 +2202,51 @@ class TranslationClient {
       req.fingerprint = fingerprint;
     }
     return this.client.translateStream(req) as unknown as AsyncIterable<TranslateStreamResponse>;
+  }
+
+  /**
+   * 内容感知翻译：传整篇内容，服务端自动识别 string/json/html/xml/js、
+   * 拆解翻译并重组，返回整篇译文。走 REST（非 Connect RPC）。
+   * @param content 原文内容
+   * @param opts 目标语言等选项
+   * @returns 整篇译文字符串
+   */
+  async translateContent(
+    content: string,
+    opts: {
+      toLang: string;
+      fromLang?: string;
+      contentType?: 'string' | 'json' | 'html' | 'xml' | 'js';
+      senseId?: string;
+      fingerprint?: string;
+    }
+  ): Promise<string> {
+    const url = this.restBaseUrl.replace(/\/$/, '') + '/translate/translate';
+    const body: Record<string, unknown> = {
+      content,
+      to_lang: opts.toLang,
+    };
+    if (opts.fromLang) body.from_lang = opts.fromLang;
+    if (opts.contentType) body.content_type = opts.contentType;
+    if (opts.senseId) body.sense_id = opts.senseId;
+    if (opts.fingerprint) body.fingerprint = opts.fingerprint;
+
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (this.token) headers['api-key-token'] = this.token;
+
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    const json = await resp.json();
+    // 后端 envelope：code===0 视为成功，取 data.translation；否则抛出。
+    if (!resp.ok || (json && json.code !== undefined && json.code !== 0)) {
+      const msg = (json && (json.msg || json.message)) || `translateContent failed (HTTP ${resp.status})`;
+      throw new Error(msg);
+    }
+    const data = json && json.data ? json.data : json;
+    return data.translation;
   }
 
   /**
