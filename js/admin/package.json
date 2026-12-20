@@ -1,0 +1,30 @@
+{
+	"name": "@alaikis/polyglot-admin-sdk",
+	"version": "0.1.0",
+	"description": "polyglot user-management (admin) REST SDK — users, roles, permissions, tenants, members, invitations, audit, features",
+	"type": "module",
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"build": "tsc -p tsconfig.esm.json",
+		"prepublishOnly": "npm run build"
+	},
+	"keywords": ["polyglot", "admin", "sdk", "rbac", "tenant"],
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org"
+	}
+}
